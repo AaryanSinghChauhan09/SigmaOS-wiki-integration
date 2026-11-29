@@ -14,3 +14,13 @@ cargo test
 ```
 
 Part of the SigmaOS multi-repository component ecosystem.
+
+## Usage
+
+```bash
+sigmaos-wiki-integration --help    # status | pull | push | sync | log [n]
+```
+
+## Commands
+
+`status | pull | push | sync | log [n]`
