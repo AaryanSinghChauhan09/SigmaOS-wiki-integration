@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: GPL-3.0-or-later
 //! SigmaOS-arch-wiki-integration: arch wiki integration component model.
 //!
 //! Real implementation: integrations, events, validation, deterministic storage.
