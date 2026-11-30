@@ -1,148 +1,332 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! SigmaOS-arch-wiki-integration: arch wiki integration component model.
+//! SigmaOS-wiki-integration: Wiki integration component model.
 //!
-//! Real implementation: integrations, events, validation, deterministic storage.
-//! Replaces the placeholder stub.
+//! Wiki integration with repositories, page synchronization, authentication,
+//! and change tracking.
+
+#![forbid(unsafe_code)]
 
 use std::collections::BTreeMap;
 use std::fmt;
+use std::path::PathBuf;
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Integration {
-    pub id: String,
-    pub name: String,
-    pub kind: String,
-    pub detail: String,
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub enum AuthType {
+    None,
+    Token,
+    SSH,
+    OAuth,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Event {
+#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub enum SyncStatus {
+    Idle,
+    Syncing,
+    Success,
+    Failed,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct Repository {
     pub id: String,
-    pub subject: String,
-    pub detail: String,
+    pub name: String,
+    pub url: String,
+    pub branch: String,
+    pub auth_type: AuthType,
+    pub enabled: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct WikiPage {
+    pub id: String,
+    pub title: String,
+    pub path: String,
+    pub last_synced: u64,
+    pub last_hash: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct SyncEvent {
+    pub id: String,
+    pub repository_id: String,
+    pub status: SyncStatus,
+    pub message: String,
     pub timestamp: u64,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum ArchWikiIntegrationError {
-    EmptyIntegrationName,
-    DuplicateIntegration(String),
-    EmptyEventSubject,
+pub enum WikiIntegrationError {
+    EmptyRepoName,
+    EmptyRepoUrl,
+    DuplicateRepo(String),
+    RepoNotFound(String),
+    EmptyPageTitle,
+    EmptyPagePath,
+    DuplicatePage(String),
+    PageNotFound(String),
 }
 
-impl fmt::Display for ArchWikiIntegrationError {
+impl fmt::Display for WikiIntegrationError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::EmptyIntegrationName => write!(f, "integration name must not be empty"),
-            Self::DuplicateIntegration(id) => write!(f, "duplicate integration {:?}", id),
-            Self::EmptyEventSubject => write!(f, "event subject must not be empty"),
+            Self::EmptyRepoName => write!(f, "repository name must not be empty"),
+            Self::EmptyRepoUrl => write!(f, "repository URL must not be empty"),
+            Self::DuplicateRepo(id) => write!(f, "duplicate repository {id}"),
+            Self::RepoNotFound(id) => write!(f, "repository not found {id}"),
+            Self::EmptyPageTitle => write!(f, "page title must not be empty"),
+            Self::EmptyPagePath => write!(f, "page path must not be empty"),
+            Self::DuplicatePage(id) => write!(f, "duplicate page {id}"),
+            Self::PageNotFound(id) => write!(f, "page not found {id}"),
         }
     }
 }
 
-impl std::error::Error for ArchWikiIntegrationError {}
+impl std::error::Error for WikiIntegrationError {}
 
-pub struct ArchWikiIntegration {
-    pub name: String,
-    integrations: BTreeMap<String, Integration>,
-    events: BTreeMap<String, Event>,
+pub struct WikiIntegration {
+    repositories: BTreeMap<String, Repository>,
+    pages: BTreeMap<String, WikiPage>,
+    sync_events: Vec<SyncEvent>,
 }
 
-impl ArchWikiIntegration {
-    pub fn new(name: impl Into<String>) -> Self {
+impl WikiIntegration {
+    pub fn new() -> Self {
         Self {
-            name: name.into(),
-            integrations: BTreeMap::new(),
-            events: BTreeMap::new(),
+            repositories: BTreeMap::new(),
+            pages: BTreeMap::new(),
+            sync_events: Vec::new(),
         }
     }
 
-    pub fn add_integration(&mut self, item: Integration) -> Result<(), ArchWikiIntegrationError> {
-        if item.name.trim().is_empty() {
-            return Err(ArchWikiIntegrationError::EmptyIntegrationName);
+    pub fn add_repository(&mut self, repo: Repository) -> Result<(), WikiIntegrationError> {
+        if repo.name.trim().is_empty() {
+            return Err(WikiIntegrationError::EmptyRepoName);
         }
-        let id = item.id.clone();
-        if self.integrations.contains_key(&id) {
-            return Err(ArchWikiIntegrationError::DuplicateIntegration(id.clone()));
+        if repo.url.trim().is_empty() {
+            return Err(WikiIntegrationError::EmptyRepoUrl);
         }
-        self.integrations.insert(id, item);
+        let id = repo.id.clone();
+        if self.repositories.contains_key(&id) {
+            return Err(WikiIntegrationError::DuplicateRepo(id.clone()));
+        }
+        self.repositories.insert(id, repo);
         Ok(())
     }
 
-    pub fn integration_count(&self) -> usize {
-        self.integrations.len()
-    }
-
-    pub fn get_integration(&self, id: &str) -> Option<&Integration> {
-        self.integrations.get(id)
-    }
-
-    pub fn add_event(&mut self, event: Event) -> Result<(), ArchWikiIntegrationError> {
-        if event.subject.trim().is_empty() {
-            return Err(ArchWikiIntegrationError::EmptyEventSubject);
+    pub fn remove_repository(&mut self, id: &str) -> Result<(), WikiIntegrationError> {
+        if !self.repositories.contains_key(id) {
+            return Err(WikiIntegrationError::RepoNotFound(id.into()));
         }
-        self.events.insert(event.id.clone(), event);
+        self.repositories.remove(id);
         Ok(())
     }
 
-    pub fn event_count(&self) -> usize {
-        self.events.len()
+    pub fn get_repository(&self, id: &str) -> Option<&Repository> {
+        self.repositories.get(id)
     }
 
-    pub fn get_event(&self, id: &str) -> Option<&Event> {
-        self.events.get(id)
+    pub fn list_repositories(&self) -> impl Iterator<Item = &Repository> {
+        self.repositories.values()
     }
+
+    pub fn repository_count(&self) -> usize {
+        self.repositories.len()
+    }
+
+    pub fn add_page(&mut self, page: WikiPage) -> Result<(), WikiIntegrationError> {
+        if page.title.trim().is_empty() {
+            return Err(WikiIntegrationError::EmptyPageTitle);
+        }
+        if page.path.trim().is_empty() {
+            return Err(WikiIntegrationError::EmptyPagePath);
+        }
+        let id = page.id.clone();
+        if self.pages.contains_key(&id) {
+            return Err(WikiIntegrationError::DuplicatePage(id.clone()));
+        }
+        self.pages.insert(id, page);
+        Ok(())
+    }
+
+    pub fn remove_page(&mut self, id: &str) -> Result<(), WikiIntegrationError> {
+        if !self.pages.contains_key(id) {
+            return Err(WikiIntegrationError::PageNotFound(id.into()));
+        }
+        self.pages.remove(id);
+        Ok(())
+    }
+
+    pub fn get_page(&self, id: &str) -> Option<&WikiPage> {
+        self.pages.get(id)
+    }
+
+    pub fn list_pages(&self) -> impl Iterator<Item = &WikiPage> {
+        self.pages.values()
+    }
+
+    pub fn page_count(&self) -> usize {
+        self.pages.len()
+    }
+
+    pub fn add_sync_event(&mut self, event: SyncEvent) {
+        self.sync_events.push(event);
+    }
+
+    pub fn list_sync_events(&self) -> &[SyncEvent] {
+        &self.sync_events
+    }
+
+    pub fn state_path() -> PathBuf {
+        if let Ok(p) = std::env::var("SIGMAOS_WIKI_FILE") {
+            return PathBuf::from(p);
+        }
+        let base = std::env::var("XDG_STATE_HOME")
+            .map(PathBuf::from)
+            .unwrap_or_else(|_| {
+                let mut p = std::env::var("HOME").map(PathBuf::from).unwrap_or_else(|_| PathBuf::from("/tmp"));
+                p.push(".local/state");
+                p
+            });
+        base.join("sigmaos/wiki-integration.json")
+    }
+
+    pub fn save_to(&self, path: &PathBuf) -> Result<(), String> {
+        #[derive(serde::Serialize, serde::Deserialize)]
+        struct Disk {
+            repositories: BTreeMap<String, Repository>,
+            pages: BTreeMap<String, WikiPage>,
+            sync_events: Vec<SyncEvent>,
+        }
+        let d = Disk {
+            repositories: self.repositories.clone(),
+            pages: self.pages.clone(),
+            sync_events: self.sync_events.clone(),
+        };
+        let j = serde_json::to_string_pretty(&d).map_err(|e| e.to_string())?;
+        if let Some(p) = path.parent() {
+            std::fs::create_dir_all(p).map_err(|e| e.to_string())?;
+        }
+        std::fs::write(path, j).map_err(|e| e.to_string())
+    }
+
+    pub fn load_from(path: &PathBuf) -> Result<Self, String> {
+        #[derive(serde::Serialize, serde::Deserialize)]
+        struct Disk {
+            repositories: BTreeMap<String, Repository>,
+            pages: BTreeMap<String, WikiPage>,
+            sync_events: Vec<SyncEvent>,
+        }
+        let txt = std::fs::read_to_string(path).map_err(|e| e.to_string())?;
+        let d: Disk = serde_json::from_str(&txt).map_err(|e| e.to_string())?;
+        Ok(Self {
+            repositories: d.repositories,
+            pages: d.pages,
+            sync_events: d.sync_events,
+        })
+    }
+}
+
+impl Default for WikiIntegration {
+    fn default() -> Self { Self::new() }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    fn sample_integration(id: &str, name: &str) -> Integration {
-        Integration {
-            id: id.into(),
-            name: name.into(),
-            kind: "default".into(),
-            detail: String::new(),
-        }
-    }
-
     #[test]
     fn test_create() {
-        let m = ArchWikiIntegration::new("ArchWikiIntegration");
-        assert_eq!(m.name, "ArchWikiIntegration");
-        assert_eq!(m.integration_count(), 0);
-        assert_eq!(m.event_count(), 0);
+        let m = WikiIntegration::new();
+        assert_eq!(m.repository_count(), 0);
+        assert_eq!(m.page_count(), 0);
     }
 
     #[test]
-    fn test_add_integration() {
-        let mut m = ArchWikiIntegration::new("ArchWikiIntegration");
-        m.add_integration(sample_integration("a1", "Alpha")).unwrap();
-        assert_eq!(m.integration_count(), 1);
-        assert!(m.get_integration("a1").is_some());
+    fn test_add_repository() {
+        let mut m = WikiIntegration::new();
+        let repo = Repository {
+            id: "r1".into(),
+            name: "sigmaos-wiki".into(),
+            url: "https://github.com/AaryanSinghChauhan09/sigmaos-wiki-staging".into(),
+            branch: "main".into(),
+            auth_type: AuthType::Token,
+            enabled: true,
+        };
+        m.add_repository(repo).unwrap();
+        assert_eq!(m.repository_count(), 1);
     }
 
     #[test]
     fn test_empty_name_rejected() {
-        let mut m = ArchWikiIntegration::new("ArchWikiIntegration");
-        assert!(m.add_integration(sample_integration("x", "   ")).is_err());
+        let mut m = WikiIntegration::new();
+        let repo = Repository {
+            id: "r1".into(),
+            name: "".into(),
+            url: "https://github.com".into(),
+            branch: "main".into(),
+            auth_type: AuthType::None,
+            enabled: true,
+        };
+        assert!(m.add_repository(repo).is_err());
     }
 
     #[test]
-    fn test_duplicate_rejected() {
-        let mut m = ArchWikiIntegration::new("ArchWikiIntegration");
-        m.add_integration(sample_integration("x", "One")).unwrap();
-        assert!(m.add_integration(sample_integration("x", "Two")).is_err());
+    fn test_add_page() {
+        let mut m = WikiIntegration::new();
+        let page = WikiPage {
+            id: "p1".into(),
+            title: "Home".into(),
+            path: "Home.md".into(),
+            last_synced: 1,
+            last_hash: "abc123".into(),
+        };
+        m.add_page(page).unwrap();
+        assert_eq!(m.page_count(), 1);
     }
 
     #[test]
-    fn test_event_validation() {
-        let mut m = ArchWikiIntegration::new("ArchWikiIntegration");
-        let bad = Event { id: "e1".into(), subject: "".into(), detail: String::new(), timestamp: 0 };
-        assert!(m.add_event(bad).is_err());
-        let good = Event { id: "e1".into(), subject: "boot".into(), detail: String::new(), timestamp: 1 };
-        m.add_event(good).unwrap();
-        assert_eq!(m.event_count(), 1);
+    fn test_empty_path_rejected() {
+        let mut m = WikiIntegration::new();
+        let page = WikiPage {
+            id: "p1".into(),
+            title: "Home".into(),
+            path: "".into(),
+            last_synced: 1,
+            last_hash: "abc123".into(),
+        };
+        assert!(m.add_page(page).is_err());
+    }
+
+    #[test]
+    fn test_sync_events() {
+        let mut m = WikiIntegration::new();
+        let event = SyncEvent {
+            id: "e1".into(),
+            repository_id: "r1".into(),
+            status: SyncStatus::Success,
+            message: "Synced successfully".into(),
+            timestamp: 1,
+        };
+        m.add_sync_event(event);
+        assert_eq!(m.list_sync_events().len(), 1);
+    }
+
+    #[test]
+    fn test_persistence() {
+        let mut m = WikiIntegration::new();
+        let repo = Repository {
+            id: "r1".into(),
+            name: "sigmaos-wiki".into(),
+            url: "https://github.com/AaryanSinghChauhan09/sigmaos-wiki-staging".into(),
+            branch: "main".into(),
+            auth_type: AuthType::Token,
+            enabled: true,
+        };
+        m.add_repository(repo).unwrap();
+        let path = PathBuf::from("/tmp/test-wiki.json");
+        m.save_to(&path).unwrap();
+        let m2 = WikiIntegration::load_from(&path).unwrap();
+        assert_eq!(m2.repository_count(), 1);
+        std::fs::remove_file(path).ok();
     }
 }
