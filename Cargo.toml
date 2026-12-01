@@ -1,10 +1,18 @@
 [package]
-name = "sigmaos-wiki-integration"
+name = "SigmaOS-arch-wiki-integration"
 version = "0.1.0"
 edition = "2021"
-license = "Apache-2.0"
-description = "SigmaOS wiki-integration component"
+license = "GPL-3.0-or-later"
+description = "SigmaOS arch-wiki-integration component"
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
 
 [lib]
-name = "sigmaos_wiki_integration"
+name = "arch_wiki_integration"
 path = "src/lib.rs"
+
+[[bin]]
+name = "sigmaos-wiki-integration"
+path = "src/main.rs"
