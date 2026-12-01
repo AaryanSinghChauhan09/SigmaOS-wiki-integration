@@ -3,7 +3,7 @@
 version = 4
 
 [[package]]
-name = "sigmaos-wiki-integration"
+name = "SigmaOS-arch-wiki-integration"
 version = "0.1.0"
 dependencies = [
  "serde",
