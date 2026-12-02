@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! SigmaOS Wiki Integration CLI
 
-use arch_wiki_integration::{AuthType, Repository, SyncEvent, SyncStatus, WikiIntegration, WikiPage};
+use arch_wiki_integration::{
+    AuthType, Repository, SyncEvent, SyncStatus, WikiIntegration, WikiPage,
+};
 use std::path::PathBuf;
 use std::process::exit;
 
@@ -92,19 +94,28 @@ fn main() {
             }
             "list-repos" => {
                 for r in mgr.list_repositories() {
-                    println!("{} — {} — {} — {} — {:?}", r.id, r.name, r.url, r.branch, r.auth_type);
+                    println!(
+                        "{} — {} — {} — {} — {:?}",
+                        r.id, r.name, r.url, r.branch, r.auth_type
+                    );
                 }
                 println!("count: {}", mgr.repository_count());
             }
             "add-page" => {
                 if args.len() != 5 {
-                    return Err("usage: sigmaos-wiki-integration add-page <id> <title> <path> <hash>".into());
+                    return Err(
+                        "usage: sigmaos-wiki-integration add-page <id> <title> <path> <hash>"
+                            .into(),
+                    );
                 }
                 let page = WikiPage {
                     id: args[1].clone(),
                     title: args[2].clone(),
                     path: args[3].clone(),
-                    last_synced: std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs(),
+                    last_synced: std::time::SystemTime::now()
+                        .duration_since(std::time::UNIX_EPOCH)
+                        .unwrap()
+                        .as_secs(),
                     last_hash: args[4].clone(),
                 };
                 mgr.add_page(page).map_err(|e| e.to_string())?;
@@ -134,7 +145,10 @@ fn main() {
                     repository_id: args[2].clone(),
                     status: parse_sync_status(&args[3]),
                     message: args[4].clone(),
-                    timestamp: std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_secs(),
+                    timestamp: std::time::SystemTime::now()
+                        .duration_since(std::time::UNIX_EPOCH)
+                        .unwrap()
+                        .as_secs(),
                 };
                 mgr.add_sync_event(event);
                 save(&mgr)?;
@@ -142,7 +156,10 @@ fn main() {
             }
             "list-sync-events" => {
                 for e in mgr.list_sync_events() {
-                    println!("{} — repo={} status={:?} — {}", e.id, e.repository_id, e.status, e.message);
+                    println!(
+                        "{} — repo={} status={:?} — {}",
+                        e.id, e.repository_id, e.status, e.message
+                    );
                 }
             }
             "path" => {
