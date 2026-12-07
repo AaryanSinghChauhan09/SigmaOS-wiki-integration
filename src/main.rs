@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! SigmaOS Wiki Integration CLI
 
-use arch_wiki_integration::{
+use sigmaos_wiki_integration::{
     AuthType, Repository, SyncEvent, SyncStatus, WikiIntegration, WikiPage,
 };
 use std::path::PathBuf;
