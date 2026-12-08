@@ -114,7 +114,7 @@ fn main() {
                     path: args[3].clone(),
                     last_synced: std::time::SystemTime::now()
                         .duration_since(std::time::UNIX_EPOCH)
-                        .unwrap()
+                        .unwrap_or_default()
                         .as_secs(),
                     last_hash: args[4].clone(),
                 };
@@ -147,7 +147,7 @@ fn main() {
                     message: args[4].clone(),
                     timestamp: std::time::SystemTime::now()
                         .duration_since(std::time::UNIX_EPOCH)
-                        .unwrap()
+                        .unwrap_or_default()
                         .as_secs(),
                 };
                 mgr.add_sync_event(event);
