@@ -1,6 +1,6 @@
 ---
 name: sigmaos-wiki-integration-maintenance
-description: Maintain SigmaOS-wiki-integration (system): Wiki integration for SigmaOS inspired by Arch Linux
+description: "Maintain SigmaOS-wiki-integration (system): Wiki integration for SigmaOS inspired by Arch Linux"
 ---
 
 # SigmaOS-wiki-integration Maintenance & Parity Skill
