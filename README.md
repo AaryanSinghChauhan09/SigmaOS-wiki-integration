@@ -27,4 +27,4 @@ sigmaos-wiki-integration --help    # status | pull | push | sync | log [n]
 
 ## See Also
 
-- [SigmaOS-wiki-hub](../SigmaOS-wiki-hub/README.md) — wiki hub- [SigmaOS-site](../SigmaOS-site/README.md) — SigmaOS site
+- [SigmaOS-wiki-hub](https://github.com/AaryanSinghChauhan09/SigmaOS-wiki-hub) — wiki hub- [SigmaOS-site](https://github.com/AaryanSinghChauhan09/SigmaOS-site) — SigmaOS site
