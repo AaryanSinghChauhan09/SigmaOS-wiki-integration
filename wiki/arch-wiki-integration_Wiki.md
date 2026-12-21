@@ -4,7 +4,7 @@ Wiki integration for SigmaOS inspired by Arch Linux
 
 ## Component contract
 
-- **Provides:** component
+- **Provides:** `sigmaos-wiki-integration`
 - **Depends on:** SigmaOS-system
 - **Maturity:** Implemented
 - **Language:** rust
